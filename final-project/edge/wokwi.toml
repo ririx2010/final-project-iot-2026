@@ -1,0 +1,16 @@
+# =============================================================================
+#  wokwi.toml — Demo A (Wokwi, synthetic autocycle, NO scenario.yml)
+#
+#  Build:   pio run -e esp32dev_wokwi
+#  Run:     VS Code -> Wokwi: Start Simulator
+#            or:  wokwi-cli . --timeout 120000
+#
+#  Prerequisites: docker compose up -d  (cloud stack on this host)
+# =============================================================================
+[wokwi]
+version   = 1
+elf       = '.pio/build/esp32dev_wokwi/firmware.elf'
+firmware  = '.pio/build/esp32dev_wokwi/firmware.bin'
+
+# Wokwi LOCAL (VS Code) reaches the host LAN IP (MQTT_BROKER_HOST in platformio.ini).
+# Wokwi WEB needs ngrok tcp 18883 and a different MQTT_BROKER_HOST.

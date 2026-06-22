@@ -1,0 +1,104 @@
+services:
+  # MQTT Broker (1883 internal plaintext / 8883 external mTLS)
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: iot_mosquitto
+    ports:
+      - "11883:1883"
+      - "18883:8883"
+    volumes:
+      - ./mosquitto/conf:/mosquitto/config
+      - ./mosquitto/certs:/mosquitto/certs:ro
+
+  # Big Data Pipeline
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    depends_on:
+      - zookeeper
+    ports:
+      - "19092:19092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,CONNECTIONS://localhost:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONNECTIONS:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"   # iot_predictions / iot_alerts
+
+  # Time-Series Database
+  influxdb:
+    image: influxdb:2.7
+    container_name: iot_influxdb
+    ports:
+      - "18086:8086"
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=password123
+      - DOCKER_INFLUXDB_INIT_ORG=unsoed
+      - DOCKER_INFLUXDB_INIT_BUCKET=smartgrid
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=my-super-secret-admin-token
+
+  # Bridge MQTT to Kafka
+  mqtt-kafka-bridge:
+    build: ./bridge
+    depends_on:
+      - mosquitto
+      - kafka
+    environment:
+      MQTT_BROKER: mosquitto
+      KAFKA_BROKER: kafka:9092
+
+  # Real-time Web Dashboard
+  dashboard:
+    build: ./dashboard
+    depends_on:
+      - influxdb
+    ports:
+      - "18000:8000"
+    environment:
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_TOKEN: my-super-secret-admin-token
+      INFLUXDB_ORG: unsoed
+      INFLUXDB_BUCKET: smartgrid
+      # Mirror the stream-processor time-compression so the UI badge matches.
+      SPEC_WINDOW_S: ${SPEC_WINDOW_S:-7200}
+      ALERT_WINDOW_S: ${ALERT_WINDOW_S:-20}
+
+  # Stream Processor (+ Telegram bot sidecar in same container)
+  stream-processor:
+    build: ./stream-processor
+    depends_on:
+      - kafka
+      - influxdb
+    volumes:
+      - telegram_prefs:/data
+    environment:
+      KAFKA_BROKER: kafka:9092
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_TOKEN: my-super-secret-admin-token
+      INFLUXDB_ORG: unsoed
+      INFLUXDB_BUCKET: smartgrid
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      # Demo time compression: real spec = 2 hours (7200 s) compressed so that
+      # 1 real hour == 10 sim seconds => the alert fires after 20 s (not 2 h).
+      # Override via shell env for a faster/slower live demo.
+      SPEC_WINDOW_S: ${SPEC_WINDOW_S:-7200}
+      ALERT_WINDOW_S: ${ALERT_WINDOW_S:-20}
+      # Telegram + MQTT edge alert: hanya HOME fisik & Wokwi (bukan fleet sim).
+      EDGE_NOTIFY_IDS: ${EDGE_NOTIFY_IDS:-H2A025002_Home,H2A025002_Wokwi}
+      # Optional customer Telegram notifier (no-op if unset):
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TELEGRAM_PREFS_PATH: /data/telegram_prefs.json
+      TARIFF_RPKWH: ${TARIFF_RPKWH:-1444}
+
+volumes:
+  telegram_prefs:

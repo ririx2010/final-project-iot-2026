@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "author": "Riyadi H2A025002",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_alert",
+      "top": -200,
+      "left": 270,
+      "attrs": { "color": "red", "label": "ALERT" }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz_alert",
+      "top": -120,
+      "left": 270,
+      "attrs": { "label": "BUZZER" }
+    },
+    {
+      "type": "wokwi-lcd1602",
+      "id": "lcd1",
+      "top": -290,
+      "left": -60,
+      "attrs": { "pins": "i2c" }
+    }
+  ],
+  "connections": [
+    [ "esp:26", "led_alert:A", "red", [ "h0" ] ],
+    [ "led_alert:C", "esp:GND.2", "black", [ "h0" ] ],
+    [ "esp:27", "bz_alert:1", "yellow", [ "h0" ] ],
+    [ "bz_alert:2", "esp:GND.2", "black", [ "h0" ] ],
+    [ "esp:21", "lcd1:SDA", "green", [ "h0" ] ],
+    [ "esp:22", "lcd1:SCL", "blue", [ "h0" ] ],
+    [ "lcd1:VCC", "esp:3V3", "red", [ "h0" ] ],
+    [ "lcd1:GND", "esp:GND.1", "black", [ "h0" ] ],
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ]
+  ],
+  "dependencies": {}
+}

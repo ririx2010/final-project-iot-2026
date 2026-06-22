@@ -1,0 +1,8 @@
+INT8 test accuracy (held-out): 100.00%  (1000/1000)
+Float train accuracy : 100.00%
+Float test accuracy  : 100.00%
+Train/Test split     : 4000/1000 windows (stratified)
+Dataset              : 5000 windows (2500/class), phase+noise jitter
+INT8 tflite size     : 18992 bytes
+Input quant : scale=0.021880  zero_point=-41
+Output quant: scale=0.003906 zero_point=-128

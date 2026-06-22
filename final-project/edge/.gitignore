@@ -1,0 +1,8 @@
+.pio/
+.pioenvs/
+.piopm
+.piolibdeps
+__pycache__/
+*.elf
+*.bin
+.env

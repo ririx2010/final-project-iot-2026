@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Grid NOC — AIoT Appliance Disaggregation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+    <style>
+        :root { --bg:#070b14; --panel:#0f1729; --panel2:#13203a; --line:#1e2c4a; }
+        body { background: radial-gradient(1200px 600px at 80% -10%, #15213e 0, var(--bg) 60%);
+               color:#e5edff; font-family:'Inter',system-ui,sans-serif; }
+        .card { background:linear-gradient(180deg,var(--panel),var(--panel2));
+                border:1px solid var(--line); border-radius:14px; }
+        .kpi  { background:linear-gradient(180deg,var(--panel),var(--panel2));
+                border:1px solid var(--line); border-radius:14px; position:relative; overflow:hidden; }
+        .kpi::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(96,165,250,.06),transparent);}
+        .num  { font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
+        .live-dot{width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 0 0 rgba(52,211,153,.7);animation:pulse 1.8s infinite;}
+        .live-dot.red{background:#f87171;animation-name:pulseRed}
+        @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.6);}70%{box-shadow:0 0 0 10px rgba(52,211,153,0);}100%{box-shadow:0 0 0 0 rgba(52,211,153,0);}}
+        @keyframes pulseRed{0%{box-shadow:0 0 0 0 rgba(248,113,113,.6);}70%{box-shadow:0 0 0 10px rgba(248,113,113,0);}100%{box-shadow:0 0 0 0 rgba(248,113,113,0);}}
+        .heatcell{height:34px;border-radius:5px;transition:transform .12s, box-shadow .12s;cursor:pointer;
+                  display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;
+                  color:rgba(255,255,255,.9);user-select:none;border:1.5px solid rgba(0,0,0,.25);}
+        .heatcell:hover{transform:scale(1.18);z-index:5;box-shadow:0 0 10px rgba(96,165,250,.6);}
+        .heatcell.sel{border-color:#60a5fa;box-shadow:0 0 0 2px rgba(96,165,250,.5);}
+        .feed-enter{animation:slideIn .35s ease;}
+        @keyframes slideIn{from{opacity:0;transform:translateX(-8px);}to{opacity:1;transform:translateX(0);}}
+        .scroll::-webkit-scrollbar{width:6px;height:6px;}
+        .scroll::-webkit-scrollbar-thumb{background:#243352;border-radius:4px;}
+        .glow-orange{box-shadow:0 0 18px -4px rgba(251,146,60,.6);}
+        .glow-red{box-shadow:0 0 18px -4px rgba(248,113,113,.7);}
+        /* modal */
+        .overlay{position:fixed;inset:0;background:rgba(3,7,18,.7);backdrop-filter:blur(3px);z-index:50;
+                 display:flex;align-items:center;justify-content:center;padding:1rem;}
+        .modal{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);
+               border-radius:16px;width:min(560px,100%);max-height:88vh;display:flex;flex-direction:column;
+               box-shadow:0 20px 60px rgba(0,0,0,.5);}
+    </style>
+</head>
+<body class="p-4 md:p-6">
+<div class="max-w-[1500px] mx-auto">
+
+    <!-- ===================== HEADER ===================== -->
+    <header class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-blue-500/15 border border-blue-500/40 flex items-center justify-center text-blue-300 text-xl">⚡</div>
+            <div>
+                <h1 class="text-xl md:text-2xl font-black tracking-tight">Smart Grid NOC</h1>
+                <p class="text-[11px] md:text-xs text-slate-400">Appliance Disaggregation · NILM Edge-to-Cloud · Track 3 — RIYADI (H2A025002)</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-4">
+            <div id="time-badge" class="hidden text-right px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/40">
+                <div class="text-sm font-black text-amber-300 num">⏱ <span id="tb-map">— dtk ≈ 1 jam</span></div>
+                <div class="text-[10px] text-amber-200/70 uppercase tracking-wide">Mode Demo · <span id="tb-thresh">ambang 2 jam ≡ — dtk</span></div>
+            </div>
+            <div class="text-right">
+                <div id="clock" class="text-lg font-bold num">--:--:--</div>
+                <div class="text-[10px] text-slate-500 uppercase tracking-wider">Waktu Server</div>
+            </div>
+            <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/60 border border-slate-700">
+                <span id="dot" class="live-dot"></span>
+                <span id="conn" class="text-xs font-bold text-slate-300">MENGHUBUNGKAN…</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================== KPI ROW ===================== -->
+    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 mb-4">
+        <div class="kpi p-4">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400">Meter Terpantau</div>
+            <div id="kpi-meters" class="num text-3xl font-black text-blue-300 mt-1">0</div>
+            <div class="text-[10px] text-slate-500 mt-1">rumah / titik ukur agregat</div>
+        </div>
+        <div class="kpi p-4 border-l-2 border-blue-500">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400">Permintaan Agregat</div>
+            <div class="flex items-baseline gap-1 mt-1">
+                <span id="kpi-demand" class="num text-3xl font-black">0.0</span>
+                <span class="text-sm text-slate-400 font-bold">kW</span>
+            </div>
+            <div class="text-[10px] text-slate-500 mt-1">beban total jaringan real-time</div>
+        </div>
+        <div id="tile-heater" class="kpi p-4 border-l-2 border-orange-500">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400">Heater Aktif</div>
+            <div id="kpi-heaters" class="num text-3xl font-black text-orange-400 mt-1">0</div>
+            <div class="text-[10px] text-slate-500 mt-1">≈ <span id="kpi-heater-pct">0%</span> armada</div>
+        </div>
+        <div id="tile-alert" class="kpi p-4 border-l-2 border-red-500">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400">Alert Anomali</div>
+            <div id="kpi-alerts" class="num text-3xl font-black text-red-400 mt-1">0</div>
+            <div class="text-[10px] text-slate-500 mt-1">heater tertinggal (live)</div>
+        </div>
+        <div class="kpi p-4 border-l-2 border-emerald-500 col-span-2 xl:col-span-1">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400">Estimasi Biaya</div>
+            <div class="flex items-baseline gap-1 mt-1">
+                <span class="text-xs text-slate-400">Rp</span>
+                <span id="kpi-cost" class="num text-3xl font-black text-emerald-300">0</span>
+                <span class="text-sm text-slate-400 font-bold">/jam</span>
+            </div>
+            <div class="text-[10px] text-slate-500 mt-1">tarif R1 @ Rp 1.444/kWh</div>
+        </div>
+    </div>
+
+    <!-- ===================== CHARTS ROW ===================== -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-4">
+        <div class="card p-4 lg:col-span-2">
+            <div class="flex items-center justify-between mb-2">
+                <div>
+                    <h3 class="font-bold">Kurva Beban Jaringan</h3>
+                    <p class="text-[11px] text-slate-400">Permintaan daya agregat (kW) — dibedah dari 1 sensor per rumah oleh model edge 1D-CNN</p>
+                </div>
+                <span id="peak" class="text-[11px] text-amber-300 font-bold">Peak: 0 kW</span>
+            </div>
+            <div id="chart-load"></div>
+        </div>
+        <div class="card p-4">
+            <h3 class="font-bold mb-1">Disaggregasi Beban</h3>
+            <p class="text-[11px] text-slate-400 mb-2">Komposisi perangkat aktif (NILM)</p>
+            <div id="chart-donut"></div>
+        </div>
+    </div>
+
+    <!-- ===================== ALERTS + HEATMAP ===================== -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-4">
+        <div id="alert-card" class="card p-4 lg:col-span-1 flex flex-col" style="height:380px;">
+            <div class="flex items-center justify-between mb-2">
+                <h3 class="font-bold flex items-center gap-2"><span id="alert-dot" class="live-dot red"></span> Feed Anomali</h3>
+                <span class="text-[10px] text-slate-500">HEATER_LEFT_ON</span>
+            </div>
+            <p class="text-[11px] text-slate-400 mb-2">Heater terdeteksi menyala &gt; ambang durasi. Klik rumah di peta untuk detail per-meter.</p>
+            <div id="alert-feed" class="flex-1 overflow-auto scroll space-y-1.5 pr-1">
+                <div class="text-[11px] text-slate-500 italic">Menunggu stream-processor…</div>
+            </div>
+        </div>
+        <div class="card p-4 lg:col-span-2 flex flex-col" style="height:380px;">
+            <div class="flex items-center justify-between mb-2">
+                <h3 class="font-bold">Peta Armada <span class="text-[10px] text-slate-400 font-normal">(klik untuk detail)</span></h3>
+                <div class="flex items-center gap-3 text-[10px] text-slate-400">
+                    <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-orange-500 inline-block"></span>Heater</span>
+                    <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-500 inline-block"></span>Microwave</span>
+                    <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-slate-600 inline-block"></span>Idle</span>
+                </div>
+            </div>
+            <div id="heatmap" class="grid gap-1.5 overflow-auto scroll pr-1 flex-1 min-h-0" style="grid-template-columns:repeat(auto-fill,minmax(40px,1fr));"></div>
+        </div>
+    </div>
+
+    <footer class="text-center text-[10px] text-slate-600 pt-2 pb-4">
+        ESP32 + ACS712/TinyML (edge) → mTLS → MQTT → Kafka → Stream Processor → InfluxDB · Dashboard FastAPI SSE
+    </footer>
+</div>
+
+<!-- ===================== DETAIL MODAL ===================== -->
+<div id="overlay" class="overlay hidden">
+  <div class="modal">
+    <div class="flex items-start justify-between p-4 border-b border-slate-700">
+      <div>
+        <div class="text-[10px] text-slate-400 uppercase tracking-wider">Detail Meter</div>
+        <div id="d-id" class="text-lg font-black">—</div>
+      </div>
+      <button onclick="closeDetail()" class="text-slate-400 hover:text-white text-xl leading-none px-2">✕</button>
+    </div>
+    <div class="p-4 overflow-auto scroll">
+      <!-- status banner -->
+      <div id="d-banner" class="rounded-lg px-3 py-2 mb-3 text-sm font-bold">—</div>
+      <!-- state + power grid -->
+      <div class="grid grid-cols-3 gap-2 mb-3">
+        <div class="bg-slate-800/50 rounded-lg p-2 text-center">
+          <div class="text-[10px] text-slate-400 uppercase">State</div>
+          <div id="d-state" class="text-sm font-black mt-0.5">—</div>
+        </div>
+        <div class="bg-slate-800/50 rounded-lg p-2 text-center">
+          <div class="text-[10px] text-slate-400 uppercase">Daya</div>
+          <div id="d-power" class="text-sm font-black mt-0.5">—</div>
+        </div>
+        <div class="bg-slate-800/50 rounded-lg p-2 text-center">
+          <div class="text-[10px] text-slate-400 uppercase">Terakhir</div>
+          <div id="d-seen" class="text-sm font-black mt-0.5">—</div>
+        </div>
+      </div>
+      <!-- per-meter log -->
+      <div class="text-[11px] text-slate-400 uppercase tracking-wider mb-1">Log meter terpilih</div>
+      <div id="d-log" class="space-y-1.5 max-h-52 overflow-auto scroll pr-1">
+        <div class="text-[11px] text-slate-500 italic">Tidak ada alert untuk meter ini.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===== Power model (realistic residential) & tariff ===== */
+const W = { heater: 1500, microwave: 1100, idle: 50 };
+const TARIFF = 1444;
+
+let loadChart, donutChart;
+let loadPoints = [];
+let peakLoad = 0;
+let lastYmax = -1;
+let lastDevices = [];     // latest per-device states from /events
+let lastAlerts = [];      // recent alerts from /alerts
+let alertTotal = 0;
+let selectedDevice = null;
+
+/* ---------- Apex: load curve ---------- */
+function chartYmax(kw){
+    // Auto-scale: 1–2 edge meters (~1.5 kW each) need a low ceiling, not 150 kW.
+    const head = Math.max(kw * 1.5, peakLoad * 1.2, 3);
+    return Math.min(Math.ceil(head), 150);
+}
+function initLoadChart(){
+    loadChart = new ApexCharts(document.querySelector('#chart-load'), {
+        series:[{name:'Beban',data:[]}],
+        chart:{type:'area',height:230,toolbar:{show:false},background:'transparent',foreColor:'#7c8db5',
+               animations:{enabled:true,easing:'linear',dynamicAnimation:{speed:900}}},
+        colors:['#3b82f6'], stroke:{curve:'smooth',width:2.5},
+        fill:{type:'gradient',gradient:{shadeIntensity:1,opacityFrom:.5,opacityTo:.05,stops:[0,90,100]}},
+        xaxis:{type:'datetime',
+               labels:{show:true,datetimeUTC:false,
+                       datetimeFormatter:{year:'yyyy',month:'MMM',day:'dd',
+                                          hour:'HH:mm',minute:'HH:mm',second:'HH:mm:ss'},
+                       style:{colors:['#cdd9ee'],fontSize:'11px'}}},
+        yaxis:{min:0,max:10,tickAmount:5,forceNiceScale:false,labels:{show:true,
+               formatter:v=>Number(v).toFixed(1)+' kW',style:{colors:['#cdd9ee'],fontSize:'11px'}}},
+        grid:{borderColor:'#1c2740',strokeDashArray:3}, dataLabels:{enabled:false},
+        tooltip:{x:{format:'HH:mm:ss'},y:{formatter:v=>v.toFixed(2)+' kW'}}
+    }); loadChart.render();
+}
+function initDonut(){
+    donutChart = new ApexCharts(document.querySelector('#chart-donut'), {
+        series:[0,0,0],
+        labels:['Heater','Microwave','Idle'],
+        chart:{type:'donut',height:230,background:'transparent',foreColor:'#7c8db5'},
+        colors:['#f97316','#10b981','#475569'],
+        legend:{position:'bottom',labels:{colors:'#9fb0d0'}},
+        stroke:{width:0},
+        plotOptions:{pie:{donut:{size:'68%',labels:{show:true,
+            total:{label:'Meter',color:'#9fb0d0',fontWeight:700,formatter:v=>v.globals.seriesTotals.reduce((a,b)=>a+b,0)}}}}},
+        tooltip:{y:{formatter:v=>v+' rumah'}}
+    }); donutChart.render();
+}
+
+/* ---------- helpers ---------- */
+function deviceLabel(id){
+    if(id==='H2A025002_Home') return 'HOME';
+    if(id==='H2A025002_Wokwi') return 'WOKWI';
+    const m=id.match(/_(\d+)$/);
+    if(m) return m[1].padStart(3,'0');
+    return id.replace(/^H2A025002_/,'');
+}
+function deviceSortKey(id){
+    if(id==='H2A025002_Home') return 0;
+    if(id==='H2A025002_Wokwi') return 1;
+    const m=id.match(/_(\d+)$/);
+    return m ? 1000 + parseInt(m[1],10) : 500;
+}
+// Resolve to a 3-way appliance class: 0 idle, 1 microwave, 2 heater.
+// Prefer the explicit "appliance" field (edge device publishes it); else infer
+// from prediction + id parity (simulated homes only publish prediction 0/1).
+function appClass(d){
+    if(d.appliance!==undefined) return d.appliance;        // 0/1/2 from edge
+    if(d.state===1) return 2;                               // heater
+    const label=deviceLabel(d.device_id);
+    if(label==='HOME'||label==='WOKWI') return 0;
+    const n=parseInt(label);
+    return (isNaN(n)||n%3===0)?0:1;                         // idle vs microwave
+}
+function stateName(d){ return ['Idle','Microwave','Heater'][appClass(d)]; }
+function powerOf(d){ return [W.idle,W.microwave,W.heater][appClass(d)]; }
+function cellColor(d){
+    const c=appClass(d);
+    return c===2?'bg-orange-500':(c===1?'bg-emerald-500':'bg-slate-600');
+}
+// alert active if this device fired an alert in the last 90s
+function alertActiveFor(id){
+    const now=Date.now()/1000;
+    return lastAlerts.find(a=>a.device_id===id && (now-(a.received_at||a.ts))<90);
+}
+
+/* ---------- SSE ---------- */
+function connect(){
+    const es = new EventSource('/events');
+    es.onopen=()=>{document.getElementById('dot').classList.remove('red');
+        document.getElementById('conn').textContent='LIVE';};
+    es.onerror=()=>{document.getElementById('dot').classList.add('red');
+        document.getElementById('conn').textContent='RECONNECT…';};
+    es.onmessage=e=>{
+        if(e.data.startsWith(':'))return;
+        try{update(JSON.parse(e.data));}catch(err){}
+    };
+}
+function update(data){
+    lastDevices = data;
+    const heaters = data.filter(d=>d.state===1).length;
+    let micro=0, idl=0;
+    data.forEach(d=>{ const c=appClass(d); if(c===2)return; c===1?micro++:idl++; });
+
+    document.getElementById('kpi-meters').textContent = data.length;
+    document.getElementById('kpi-heaters').textContent = heaters;
+    document.getElementById('kpi-heater-pct').textContent = data.length?Math.round(heaters/data.length*100)+'%':'0%';
+    const demandKW = (heaters*W.heater + micro*W.microwave + idl*W.idle)/1000;
+    document.getElementById('kpi-demand').textContent = demandKW.toFixed(1);
+    peakLoad = Math.max(peakLoad, demandKW);
+    document.getElementById('peak').textContent = 'Peak: '+peakLoad.toFixed(1)+' kW';
+    document.getElementById('kpi-cost').textContent = Math.round(demandKW*TARIFF).toLocaleString('id-ID');
+    document.getElementById('tile-heater').classList.toggle('glow-orange', heaters>0);
+
+    const now=Date.now();
+    loadPoints.push({x:now,y:demandKW});
+    if(loadPoints.length>60) loadPoints.shift();
+    const ymax = chartYmax(demandKW);
+    if(ymax !== lastYmax){
+        lastYmax = ymax;
+        loadChart.updateOptions({yaxis:{min:0,max:ymax,tickAmount:5}});
+    }
+    loadChart.updateSeries([{data:loadPoints}]);
+    donutChart.updateSeries([heaters,micro,idl]);
+
+    renderHeatmap(data);
+    if(selectedDevice) refreshDetail();   // live-update the open modal
+}
+
+/* ---------- heatmap (clickable, with ID labels) ---------- */
+function renderHeatmap(data){
+    const hm=document.getElementById('heatmap'); hm.innerHTML='';
+    data.sort((a,b)=>deviceSortKey(a.device_id)-deviceSortKey(b.device_id)).forEach(d=>{
+        const id=d.device_id, label=deviceLabel(id);
+        const c=document.createElement('div');
+        c.className='heatcell '+cellColor(d)+(id===selectedDevice?' sel':'');
+        c.textContent=label;
+        c.title=id+' — '+stateName(d)+' ('+powerOf(d)+'W)';
+        c.onclick=()=>selectDevice(id);
+        hm.appendChild(c);
+    });
+}
+
+/* ---------- detail modal ---------- */
+function selectDevice(id){ selectedDevice=id; refreshDetail(); document.getElementById('overlay').classList.remove('hidden');
+    // re-mark selection on the heatmap
+    document.querySelectorAll('.heatcell').forEach(()=>{}); renderHeatmap(lastDevices);
+}
+function closeDetail(){ selectedDevice=null; document.getElementById('overlay').classList.add('hidden'); renderHeatmap(lastDevices); }
+function refreshDetail(){
+    if(!selectedDevice) return;
+    const d = lastDevices.find(x=>x.device_id===selectedDevice);
+    document.getElementById('d-id').textContent = deviceLabel(selectedDevice)+' ('+selectedDevice+')';
+    if(!d){ document.getElementById('d-banner').textContent='Meter offline / belum melapor'; return; }
+    const st=stateName(d), pw=powerOf(d);
+    document.getElementById('d-state').textContent = st;
+    document.getElementById('d-power').textContent = pw+' W';
+    document.getElementById('d-seen').textContent = d.time?d.time.slice(11,19):'—';
+    const a=alertActiveFor(selectedDevice);
+    const banner=document.getElementById('d-banner');
+    if(a){
+        banner.className='rounded-lg px-3 py-2 mb-3 text-sm font-bold bg-red-500/15 border border-red-500/40 text-red-300';
+        banner.innerHTML='⚠️ ALERT AKTIF — Heater tertinggal (&gt;'+a.duration_s+'s). Sudah '+timeAgo(a.received_at||a.ts)+'.';
+    } else if(st==='Heater'){
+        banner.className='rounded-lg px-3 py-2 mb-3 text-sm font-bold bg-orange-500/15 border border-orange-500/40 text-orange-300';
+        banner.textContent='⚠️ Heater sedang menyala — belum melewati ambang durasi.';
+    } else {
+        banner.className='rounded-lg px-3 py-2 mb-3 text-sm font-bold bg-emerald-500/15 border border-emerald-500/40 text-emerald-300';
+        banner.textContent='✓ Normal — tidak ada alert. Beban saat ini '+st+' ('+pw+'W).';
+    }
+    // per-meter log
+    const mine = lastAlerts.filter(x=>x.device_id===selectedDevice).slice(0,30);
+    const log=document.getElementById('d-log');
+    if(mine.length===0){ log.innerHTML='<div class="text-[11px] text-slate-500 italic">Tidak ada alert untuk meter ini.</div>'; return; }
+    log.innerHTML='';
+    mine.forEach(a=>{
+        const row=document.createElement('div');
+        row.className='flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20';
+        row.innerHTML='<div class="text-[11px] text-red-200">Heater ON &gt; '+a.duration_s+'s</div>'+
+                      '<div class="text-[10px] text-slate-300 font-bold">'+timeAgo(a.received_at||a.ts)+'</div>';
+        log.appendChild(row);
+    });
+}
+
+/* ---------- alerts polling ---------- */
+function pollAlerts(){
+    fetch('/alerts').then(r=>r.json()).then(j=>{
+        alertTotal=j.total; lastAlerts=j.recent||[];
+        document.getElementById('kpi-alerts').textContent = alertTotal;
+        document.getElementById('alert-dot').style.opacity = alertTotal>0?1:.25;
+        document.getElementById('tile-alert').classList.toggle('glow-red', alertTotal>0);
+        const feed=document.getElementById('alert-feed');
+        if(lastAlerts.length===0){ feed.innerHTML='<div class="text-[11px] text-slate-500 italic">Menunggu stream-processor…</div>'; return; }
+        feed.innerHTML='';
+        lastAlerts.slice(0,50).forEach((a,i)=>{
+            const row=document.createElement('div');
+            row.className='feed-enter flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg '+(i===0?'bg-red-500/10 border border-red-500/30':'bg-slate-800/40');
+            row.innerHTML='<div class="min-w-0"><div class="text-[11px] font-bold text-red-300 truncate">'+deviceLabel(a.device_id)+'</div>'+
+                          '<div class="text-[10px] text-slate-400">Heater ON &gt; '+a.duration_s+'s</div></div>'+
+                          '<div class="text-right"><div class="text-[10px] text-slate-300 font-bold">'+timeAgo(a.received_at||a.ts)+'</div>'+
+                          '<div class="text-[9px] text-slate-500">anomali</div></div>';
+            feed.appendChild(row);
+        });
+        if(selectedDevice) refreshDetail();
+    }).catch(()=>{});
+}
+function timeAgo(ts){ if(!ts)return'';
+    const s=Math.max(0,Math.floor(Date.now()/1000-ts));
+    if(s<60)return s+' detik lalu';
+    if(s<3600)return Math.floor(s/60)+' menit lalu';
+    return Math.floor(s/3600)+' jam lalu'; }
+
+function tick(){ const d=new Date();
+    document.getElementById('clock').textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0'); }
+
+function loadTimeBadge(){ fetch('/config').then(r=>r.json()).then(c=>{
+    document.getElementById('tb-map').textContent=c.secs_per_hour+' dtk ≈ 1 jam nyata';
+    document.getElementById('tb-thresh').textContent='ambang '+c.spec_hours+' jam ≡ '+c.alert_window_s+' dtk (×'+c.ratio+')';
+    document.getElementById('time-badge').classList.remove('hidden');
+}).catch(()=>{}); }
+
+window.onload=()=>{initLoadChart();initDonut();connect();loadTimeBadge();tick();
+    setInterval(tick,1000);setInterval(pollAlerts,2000);pollAlerts();
+    document.getElementById('overlay').addEventListener('click',e=>{if(e.target.id==='overlay')closeDetail();});};
+</script>
+</body>
+</html>

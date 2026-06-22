@@ -1,0 +1,27 @@
+# Build artifacts
+**/.pio/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+
+# Secrets & runtime
+**/.env
+**/mosquitto/certs/*.key
+**/mosquitto/certs/*.crt
+**/mosquitto/certs/*.pem
+**/mosquitto/certs/*.bak*
+final-project/edge/src/certs.h
+scripts/fleet_simulator.pid
+scripts/fleet_simulator.log
+
+# Bundled archives (use repo tree instead)
+**/*.zip
+!docs/**
+
+# OS / editor
+.DS_Store
+*.swp
+*~
+
+# Large optional artifacts (regenerate locally)
+edge/.pio/

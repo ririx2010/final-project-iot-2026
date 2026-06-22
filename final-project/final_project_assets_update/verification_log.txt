@@ -1,0 +1,2 @@
+INT8 Model Accuracy: 100.0%
+Correct: 100/100
